@@ -1,0 +1,442 @@
+import type { Gamut, Oklch } from './oklch'
+import { clampToGamut, GAMUT_MAX_CHROMA, MAX_CHROMA } from './oklch'
+
+export type Channel = 'l' | 'c' | 'h'
+
+/**
+ * Named easing curves applied across the ramp for each channel.
+ *
+ * Choosing one sets the channel's shape mathematically *and* materializes it as
+ * a control point on every step, so the generated curve is immediately open to
+ * small adjustments. The name sticks as a label until a point actually moves.
+ *
+ * `custom` isn't selectable — a channel flips to it silently the moment one of
+ * its control points is edited. Picking a named easing again regenerates the
+ * channel from its endpoints, discarding those edits.
+ */
+export type Easing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'custom'
+
+/** Easings a user can actually choose. */
+export const SELECTABLE_EASINGS: Easing[] = ['linear', 'ease-in', 'ease-out', 'ease-in-out']
+
+export interface RampStep {
+  /** Design-token style name, e.g. 500. */
+  name: string
+  /**
+   * Per-channel control points, which win over the generated curve wherever
+   * they exist. A channel absent here falls back to the channel's easing, or —
+   * on a `custom` channel, which has no generated shape — to interpolation
+   * between the nearest control points above and below.
+   *
+   * In practice every step carries all three channels, because `applyEasing`
+   * materializes the curve (see its docs). A point being present therefore says
+   * nothing about whether the user placed it there.
+   */
+  override: Partial<Oklch>
+}
+
+export interface Ramp {
+  id: string
+  name: string
+  /** Ramp-level controls: the two endpoints the curve interpolates between. */
+  from: Oklch
+  to: Oklch
+  easing: Record<Channel, Easing>
+  steps: RampStep[]
+  /**
+   * Channels whose *last* control point has been released.
+   *
+   * A released channel stops honouring `to` and instead holds the last
+   * remaining control point's value flat across every step below it, so
+   * dragging that one point moves the whole tail at once.
+   *
+   * This needs its own flag rather than an absent `override`, because the last
+   * step's value lives in `to` — outside `steps` entirely — so there is no
+   * override to delete. Only the tail is releasable; the first step always
+   * anchors the curve.
+   */
+  releasedTail: Partial<Record<Channel, true>>
+}
+
+/** Conventional Tailwind-ish token scale, used when generating step names. */
+const DEFAULT_SCALE = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]
+
+export function defaultStepNames(count: number): string[] {
+  if (count === DEFAULT_SCALE.length) return DEFAULT_SCALE.map(String)
+  // Evenly spaced multiples of 100 for non-standard step counts.
+  return Array.from({ length: count }, (_, i) =>
+    String(Math.round(((i + 1) / count) * 900 + 50)),
+  )
+}
+
+function ease(t: number, kind: Easing): number {
+  switch (kind) {
+    case 'ease-in':
+      return t * t
+    case 'ease-out':
+      return 1 - (1 - t) * (1 - t)
+    case 'ease-in-out':
+      return t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
+    default:
+      return t
+  }
+}
+
+/** Interpolate hue the short way around the wheel, so 350 → 10 crosses 0. */
+function lerpHue(from: number, to: number, t: number): number {
+  const delta = ((to - from) % 360 + 540) % 360 - 180
+  return (from + delta * t + 360) % 360
+}
+
+/**
+ * A copy of a per-channel map without one channel — used to drop a control
+ * point, and to clear a released tail. Generic over the value type so it serves
+ * both `override` (numbers) and `releasedTail` (flags).
+ */
+function withoutChannel<T>(
+  map: Partial<Record<Channel, T>>,
+  channel: Channel,
+): Partial<Record<Channel, T>> {
+  const next = { ...map }
+  delete next[channel]
+  return next
+}
+
+/**
+ * Is this step a control point for this channel?
+ *
+ * The first step always is — it anchors the curve. The last step is too, unless
+ * its channel's tail has been released, in which case it follows the last
+ * remaining point above it like any other unpinned step.
+ */
+export function isControlPoint(ramp: Ramp, index: number, channel: Channel): boolean {
+  if (index === 0) return true
+  if (index === ramp.steps.length - 1) return !ramp.releasedTail[channel]
+  return ramp.steps[index]?.override[channel] !== undefined
+}
+
+/** The shape a named easing generates from the endpoints alone. */
+function easedChannel(ramp: Ramp, channel: Channel): number[] {
+  const { steps, from, to, easing } = ramp
+  const divisor = Math.max(steps.length - 1, 1)
+  const lerp = channel === 'h' ? lerpHue : (a: number, b: number, t: number) => a + (b - a) * t
+  const kind = easing[channel]
+
+  return steps.map((_, i) => lerp(from[channel], to[channel], ease(i / divisor, kind)))
+}
+
+/**
+ * Resolve one channel across every step.
+ *
+ * Control points win wherever they exist, whatever the easing. A named easing
+ * supplies the shape for everything else, so selecting one both sets the curve
+ * mathematically and leaves every step adjustable — nudging one point doesn't
+ * discard the rest of the shape.
+ *
+ * `custom` has no generated shape of its own, so its unpinned steps interpolate
+ * linearly between the nearest control points on either side.
+ */
+function resolveChannel(ramp: Ramp, channel: Channel): number[] {
+  const { steps, from, to, easing } = ramp
+  const count = steps.length
+  const released = ramp.releasedTail[channel] === true
+  const lerp = channel === 'h' ? lerpHue : (a: number, b: number, t: number) => a + (b - a) * t
+
+  // The first step anchors the curve even with no explicit override. The last
+  // does too, unless its tail is released — then it's just another free step.
+  const pinned = steps.map((step, i) => {
+    if (i === 0) return from[channel]
+    if (i === count - 1 && !released) return to[channel]
+    return step.override[channel]
+  })
+
+  // A released tail has no generated shape to fall back on past its last point,
+  // so it resolves through the interpolation path below even on a named easing.
+  if (easing[channel] !== 'custom' && !released) {
+    const eased = easedChannel(ramp, channel)
+    return pinned.map((value, i) => value ?? eased[i])
+  }
+
+  const indices = pinned
+    .map((value, i) => (value === undefined ? -1 : i))
+    .filter((i) => i >= 0)
+
+  return pinned.map((value, i) => {
+    if (value !== undefined) return value
+
+    const after = indices.find((candidate) => candidate > i)
+    const before = [...indices].reverse().find((candidate) => candidate < i)!
+
+    // Past the last remaining point — hold its value flat rather than
+    // extrapolating, so dragging that point moves the whole tail together.
+    if (after === undefined) return pinned[before]!
+
+    // Otherwise interpolate between the nearest points on either side.
+    return lerp(pinned[before]!, pinned[after]!, (i - before) / (after - before))
+  })
+}
+
+/** The curve values before gamut mapping — what the curve editor draws. */
+export function rawRamp(ramp: Ramp): Oklch[] {
+  const l = resolveChannel(ramp, 'l')
+  const c = resolveChannel(ramp, 'c')
+  const h = resolveChannel(ramp, 'h')
+  return ramp.steps.map((_, i) => ({ l: l[i], c: c[i], h: h[i] }))
+}
+
+/**
+ * Resolve a ramp into displayable colors. Gamut mapping happens last so the
+ * stored values stay stable even when the display gamut changes.
+ */
+export function resolveRamp(ramp: Ramp, gamut: Gamut): Oklch[] {
+  return rawRamp(ramp).map((color) => clampToGamut(color, gamut))
+}
+
+/**
+ * Ramp ids must be unique across the whole set and stable for React keys, so
+ * they can't be derived from the name — renaming a ramp would remount its
+ * column, and two ramps could collide on the same slug. A module-level counter
+ * sidesteps both.
+ */
+let nextRampId = 0
+
+export function createRamp(name: string, from: Oklch, to: Oklch, count = 11): Ramp {
+  const ramp: Ramp = {
+    id: `ramp-${nextRampId++}`,
+    name,
+    from,
+    to,
+    easing: { l: 'linear', c: 'linear', h: 'linear' },
+    releasedTail: {},
+    steps: defaultStepNames(count).map((stepName) => ({
+      name: stepName,
+      override: {},
+    })),
+  }
+
+  // Materialize the starting easing, so a new ramp opens with a draggable point
+  // on every step rather than only gaining them once a dropdown is touched.
+  return (['l', 'c', 'h'] as Channel[]).reduce(
+    (next, channel) => applyEasing(next, channel, next.easing[channel]),
+    ramp,
+  )
+}
+
+/**
+ * Switch a channel to a named easing, replacing whatever shape it had.
+ *
+ * The easing sets the curve mathematically and is then materialized as a
+ * control point on every step, so the generated shape is immediately available
+ * for small adjustments instead of being a black box you have to overwrite.
+ * Existing points for the channel are dropped first — the new easing defines
+ * the shape outright, so keeping them would fight it.
+ *
+ * The channel keeps its named easing as a label until a point actually moves;
+ * `setControlPoint` is what flips it to `custom`.
+ */
+export function applyEasing(ramp: Ramp, channel: Channel, easing: Easing): Ramp {
+  // A named easing spans both endpoints, so choosing one re-anchors a released
+  // tail — otherwise the curve would be eased but still flat at the bottom.
+  const rebased: Ramp = {
+    ...ramp,
+    easing: { ...ramp.easing, [channel]: easing },
+    releasedTail: withoutChannel(ramp.releasedTail, channel),
+  }
+
+  // `custom` has no generated shape, so there is nothing to lay down; drop the
+  // channel's points and let the endpoints anchor whatever comes next.
+  if (easing === 'custom') {
+    return {
+      ...rebased,
+      steps: rebased.steps.map((step) => ({
+        ...step,
+        override: withoutChannel(step.override, channel),
+      })),
+    }
+  }
+
+  // Read the shape off the rebased ramp so it reflects the new easing.
+  const shape = easedChannel(rebased, channel)
+  return {
+    ...rebased,
+    steps: rebased.steps.map((step, i) => ({
+      ...step,
+      override: { ...step.override, [channel]: shape[i] },
+    })),
+  }
+}
+
+/**
+ * Pin a channel's value at one step, flipping the channel to `custom`.
+ *
+ * No shape-capture step is needed: every step is already a control point (see
+ * `applyEasing`), so the rest of the curve keeps its values through the switch.
+ *
+ * Pinning the last step re-anchors a released tail, and writes through to `to`
+ * rather than to the step's `override` — that endpoint's value lives on the ramp
+ * itself, so an override there would be ignored by `resolveChannel`.
+ */
+export function setControlPoint(
+  ramp: Ramp,
+  index: number,
+  channel: Channel,
+  value: number,
+): Ramp {
+  const base: Ramp = {
+    ...ramp,
+    easing: { ...ramp.easing, [channel]: 'custom' },
+  }
+
+  if (index === ramp.steps.length - 1) {
+    return {
+      ...base,
+      to: { ...ramp.to, [channel]: value },
+      releasedTail: withoutChannel(ramp.releasedTail, channel),
+    }
+  }
+
+  return {
+    ...base,
+    steps: ramp.steps.map((step, i) =>
+      i === index ? { ...step, override: { ...step.override, [channel]: value } } : step,
+    ),
+  }
+}
+
+/**
+ * Drop a channel's control point at one step, letting it follow its neighbours.
+ *
+ * Interior steps interpolate between the nearest points on either side. The last
+ * step instead releases the channel's tail: every step below the last remaining
+ * point holds that point's value, so dragging it moves them all at once. The
+ * first step can't be removed — it anchors the curve.
+ */
+export function removeControlPoint(ramp: Ramp, index: number, channel: Channel): Ramp {
+  if (index === 0) return ramp
+
+  if (index === ramp.steps.length - 1) {
+    return {
+      ...ramp,
+      easing: { ...ramp.easing, [channel]: 'custom' },
+      releasedTail: { ...ramp.releasedTail, [channel]: true },
+      // The tail is released by the flag, not by dropping an override — but the
+      // last step may still carry one from `applyEasing` materializing a curve,
+      // and that would out-rank the flag in `resolveChannel`.
+      steps: ramp.steps.map((step, i) =>
+        i === index ? { ...step, override: withoutChannel(step.override, channel) } : step,
+      ),
+    }
+  }
+
+  return {
+    ...ramp,
+    easing: { ...ramp.easing, [channel]: 'custom' },
+    steps: ramp.steps.map((step, i) =>
+      i === index ? { ...step, override: withoutChannel(step.override, channel) } : step,
+    ),
+  }
+}
+
+/**
+ * Resize a ramp, preserving overrides on steps that survive the change.
+ *
+ * Channels still on a named easing are then re-materialized, both to pin the
+ * steps that didn't exist before and because the surviving points were spaced
+ * for the old count — regenerating re-spaces them across the new one. A
+ * `custom` channel is left alone: its points are hand-placed, so keeping them
+ * where they are beats re-spacing them onto a curve the user never chose.
+ *
+ * A released tail carries over untouched, because releasing one also flips its
+ * channel to `custom` — so the re-materializing branch never sees it. Were that
+ * coupling broken, `applyEasing` would clear the flag and the tail would snap
+ * back to `to` on every resize.
+ */
+export function setStepCount(ramp: Ramp, count: number): Ramp {
+  const names = defaultStepNames(count)
+  const resized: Ramp = {
+    ...ramp,
+    steps: names.map((name, i) => ({
+      name,
+      override: { ...(ramp.steps[i]?.override ?? {}) },
+    })),
+  }
+
+  return (['l', 'c', 'h'] as Channel[]).reduce(
+    (next, channel) =>
+      next.easing[channel] === 'custom' ? next : applyEasing(next, channel, next.easing[channel]),
+    resized,
+  )
+}
+
+/** Hue offset between a ramp and the sibling `addedRamp` derives from it. */
+const SIBLING_HUE_SHIFT = 60
+
+/**
+ * Build a new ramp as a sibling of an existing one: same lightness and chroma
+ * shape, hue rotated so it reads as a distinct but related color.
+ *
+ * The whole ramp is copied — endpoints, easings, and every control point — and
+ * then hue alone is rotated, on the endpoints *and* on each pinned hue point.
+ * Rotating only the endpoints would leave a hand-shaped hue curve pointing at
+ * the old hue, so a `custom` hue channel would come back unrotated.
+ */
+export function addedRamp(source: Ramp, name: string): Ramp {
+  const rotate = (h: number) => (h + SIBLING_HUE_SHIFT) % 360
+
+  return {
+    ...source,
+    id: `ramp-${nextRampId++}`,
+    name,
+    from: { ...source.from, h: rotate(source.from.h) },
+    to: { ...source.to, h: rotate(source.to.h) },
+    easing: { ...source.easing },
+    releasedTail: { ...source.releasedTail },
+    steps: source.steps.map((step) => ({
+      name: step.name,
+      override: {
+        ...step.override,
+        ...(step.override.h === undefined ? {} : { h: rotate(step.override.h) }),
+      },
+    })),
+  }
+}
+
+/**
+ * Editable range per channel, at the widest gamut we support.
+ *
+ * Chroma's ceiling is a property of the gamut, not of OKLCH — prefer
+ * `channelRange(channel, gamut)` so the axis matches the gamut in play.
+ */
+export const CHANNEL_RANGES: Record<Channel, { min: number; max: number }> = {
+  l: { min: 0, max: 1 },
+  c: { min: 0, max: MAX_CHROMA },
+  h: { min: 0, max: 360 },
+}
+
+/**
+ * Editable range for a channel within a specific gamut.
+ *
+ * Only chroma varies: scaling its axis to the active gamut spends the full
+ * slider and curve height on colors that gamut can actually show, instead of
+ * on a dead zone past its limit.
+ */
+export function channelRange(
+  channel: Channel,
+  gamut: Gamut,
+): { min: number; max: number } {
+  if (channel !== 'c') return CHANNEL_RANGES[channel]
+  return { min: 0, max: GAMUT_MAX_CHROMA[gamut] }
+}
+
+export const CHANNEL_LABELS: Record<Channel, string> = {
+  l: 'Lightness',
+  c: 'Chroma',
+  h: 'Hue',
+}
+
+/** Human-facing value: lightness and chroma read better scaled up. */
+export function displayValue(channel: Channel, value: number): string {
+  if (channel === 'l') return (value * 100).toFixed(1)
+  if (channel === 'c') return value.toFixed(3)
+  return value.toFixed(1)
+}
