@@ -23,7 +23,7 @@ import './App.css'
 const CHANNELS: Channel[] = ['h', 'c', 'l']
 
 const INITIAL_RAMPS = [
-  createRamp('Green', { l: 0.97, c: 0.03, h: 145 }, { l: 0.2, c: 0.07, h: 152 }),
+  createRamp('Green', { l: 0.975, c: 0.025, h: 142 }, { l: 0.2, c: 0.055, h: 142 }),
 ]
 
 /**
