@@ -349,7 +349,7 @@
 
 /* Swatch column */
 .swatch-column {
-  width: 150px;
+  width: 80px;
   flex: none;
   border: 1px solid var(--bdr);
   border-radius: 10px;

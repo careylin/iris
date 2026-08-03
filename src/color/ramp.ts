@@ -14,10 +14,88 @@ export type Channel = 'l' | 'c' | 'h'
  * its control points is edited. Picking a named easing again regenerates the
  * channel from its endpoints, discarding those edits.
  */
-export type Easing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'custom'
+export type Easing =
+  | 'linear'
+  | 'ease-in'
+  | 'ease-out'
+  | 'ease-in-out'
+  | 'quadratic-peak'
+  | 'quadratic-trough'
+  | 'custom'
 
 /** Easings a user can actually choose. */
-export const SELECTABLE_EASINGS: Easing[] = ['linear', 'ease-in', 'ease-out', 'ease-in-out']
+export const SELECTABLE_EASINGS: Easing[] = [
+  'linear',
+  'ease-in',
+  'ease-out',
+  'ease-in-out',
+  'quadratic-peak',
+  'quadratic-trough',
+]
+
+/**
+ * The quadratic easings bulge *away* from the straight line between the
+ * endpoints, so unlike every other easing here they can't be written as a
+ * reparameterization of `t` — no `ease(t)` fed through a lerp can leave the
+ * `[from, to]` interval. They're a separate additive term instead; see
+ * `parabolicOffset`.
+ */
+export function isQuadratic(easing: Easing): boolean {
+  return easing === 'quadratic-peak' || easing === 'quadratic-trough'
+}
+
+/**
+ * How far the midpoint bulges off the straight line, as a fraction of the room
+ * available between the line's midpoint and the edge of the channel's range.
+ *
+ * A fraction of the available *room* rather than of the endpoint span, because a
+ * channel whose endpoints are equal — a ramp holding one chroma or one hue — is
+ * exactly where a bulge is most wanted, and scaling by the span would flatten it
+ * to nothing there. Measuring room to the edge instead of taking a flat fraction
+ * of the whole range is what keeps a trough off the floor: chroma running
+ * 0.03 → 0.07 has almost no room below the line, so a fixed fraction of the
+ * range would drive it through zero and hold it there for most of the ramp,
+ * turning eight steps into identical grey.
+ */
+const QUADRATIC_PEAK_FRACTION = 0.35
+
+/**
+ * Hue gets its own, much smaller fraction. Its "range" is the entire wheel, so
+ * a third of it is a ~120° excursion — that isn't a shaped ramp, it's a
+ * different colour family in the middle. This is a rotation in degrees rather
+ * than a fraction of anything, since the wheel has no edge to run out of room
+ * against.
+ */
+const QUADRATIC_HUE_DEGREES = 30
+
+/**
+ * The parabolic term added on top of the linear baseline: zero at both
+ * endpoints, peaking at `t = 0.5`.
+ *
+ * `4 * t * (1 - t)` is the unit bump — 1 at the midpoint, 0 at either end — so
+ * the amplitude *is* the peak height, in channel units. Scaling off
+ * `CHANNEL_RANGES` (not `channelRange`) keeps the shape gamut-independent: the
+ * curve is an authored value and gamut mapping happens later in `resolveRamp`,
+ * so a peak that shifted when the preview gamut changed would be destructive in
+ * the same way clamping stored values would be.
+ */
+function parabolicOffset(
+  channel: Channel,
+  easing: Easing,
+  t: number,
+  baselineMid: number,
+): number {
+  const sign = easing === 'quadratic-trough' ? -1 : 1
+  const bump = 4 * t * (1 - t)
+
+  if (channel === 'h') return sign * QUADRATIC_HUE_DEGREES * bump
+
+  // Room between the straight line's midpoint and whichever edge we bulge
+  // toward, so the curve approaches the axis without ever flattening onto it.
+  const { min, max } = CHANNEL_RANGES[channel]
+  const room = sign > 0 ? max - baselineMid : baselineMid - min
+  return sign * room * QUADRATIC_PEAK_FRACTION * bump
+}
 
 export interface RampStep {
   /** Design-token style name, e.g. 500. */
@@ -121,6 +199,24 @@ function easedChannel(ramp: Ramp, channel: Channel): number[] {
   const divisor = Math.max(steps.length - 1, 1)
   const lerp = channel === 'h' ? lerpHue : (a: number, b: number, t: number) => a + (b - a) * t
   const kind = easing[channel]
+
+  // The quadratic easings add a bump to the *linear* baseline rather than
+  // warping `t`, so they don't compose with the monotonic easings above.
+  if (isQuadratic(kind)) {
+    const { min, max } = CHANNEL_RANGES[channel]
+    // The bulge is measured from the straight line's own midpoint, so the peak
+    // scales with the headroom this particular pair of endpoints leaves.
+    const baselineMid = lerp(from[channel], to[channel], 0.5)
+    return steps.map((_, i) => {
+      const t = i / divisor
+      const value =
+        lerp(from[channel], to[channel], t) + parabolicOffset(channel, kind, t, baselineMid)
+      // Hue wraps. Lightness and chroma still clamp as a backstop — the headroom
+      // scaling keeps them in range, but the endpoints themselves are only
+      // clamped elsewhere, so a stored out-of-range endpoint shouldn't escape.
+      return channel === 'h' ? ((value % 360) + 360) % 360 : Math.min(Math.max(value, min), max)
+    })
+  }
 
   return steps.map((_, i) => lerp(from[channel], to[channel], ease(i / divisor, kind)))
 }
@@ -426,6 +522,21 @@ export function channelRange(
 ): { min: number; max: number } {
   if (channel !== 'c') return CHANNEL_RANGES[channel]
   return { min: 0, max: GAMUT_MAX_CHROMA[gamut] }
+}
+
+/**
+ * Menu labels. The easing *values* stay machine-ish because they're persisted in
+ * the model, but "quadratic-peak" is opaque in a dropdown — the label says what
+ * the curve does.
+ */
+export const EASING_LABELS: Record<Easing, string> = {
+  linear: 'linear',
+  'ease-in': 'ease-in',
+  'ease-out': 'ease-out',
+  'ease-in-out': 'ease-in-out',
+  'quadratic-peak': 'parabola (peak)',
+  'quadratic-trough': 'parabola (trough)',
+  custom: 'custom',
 }
 
 export const CHANNEL_LABELS: Record<Channel, string> = {

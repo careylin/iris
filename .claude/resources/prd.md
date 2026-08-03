@@ -49,7 +49,7 @@ Built:
 
 ## UI / UX Decisions
 
-- Three-column layout: swatch column (150px) | curve editors (flex) | picker sidebar (360px). Collapses to single column under 1200px.
+- Three-column layout: swatch column (80px) | curve editors (flex) | picker sidebar (360px). Collapses to single column under 1200px.
 - Curve editors are ordered **Hue, Chroma, Lightness** left-to-right, matching the inclusivecolors reference screenshot.
 - Each curve row is tinted with that step's resolved color; its value renders in black or white — whichever contrasts better.
 - Channel values are displayed scaled for legibility: lightness as 0–100 (not 0–1), chroma to 3 decimals, hue to 1 decimal.

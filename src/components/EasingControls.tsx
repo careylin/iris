@@ -1,5 +1,5 @@
 import type { Channel, Easing, Ramp } from '../color/ramp'
-import { CHANNEL_LABELS, SELECTABLE_EASINGS } from '../color/ramp'
+import { CHANNEL_LABELS, EASING_LABELS, SELECTABLE_EASINGS } from '../color/ramp'
 
 interface EasingControlsProps {
   ramp: Ramp
@@ -31,12 +31,12 @@ export function EasingControls({ ramp, onEasingChange }: EasingControlsProps) {
               {/* Reachable by editing control points, not by choosing it. */}
               {ramp.easing[channel] === 'custom' && (
                 <option value="custom" disabled>
-                  custom
+                  {EASING_LABELS.custom}
                 </option>
               )}
               {SELECTABLE_EASINGS.map((easing) => (
                 <option key={easing} value={easing}>
-                  {easing}
+                  {EASING_LABELS[easing]}
                 </option>
               ))}
             </select>
