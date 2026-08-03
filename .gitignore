@@ -31,6 +31,11 @@ dist
 dist-ssr
 *.local
 
+# Former GitHub Pages publishing folder, kept ignored so a stray local build
+# can't reintroduce committed build output. Deploys now run from
+# .github/workflows/deploy.yml and publish dist/ as an artifact.
+docs
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

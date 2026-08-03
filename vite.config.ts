@@ -7,9 +7,6 @@ export default defineConfig({
   // Served from https://careylin.github.io/Iris-color/, so emitted asset URLs
   // need the repo name prefixed. Must keep the repo's exact casing.
   base: '/Iris-color/',
-  // GitHub Pages is set to deploy from main /docs, so the build output is
-  // committed rather than published by a workflow.
-  build: { outDir: 'docs' },
   plugins: [
     react(),
     babel({ presets: [reactCompilerPreset()] })
