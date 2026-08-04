@@ -187,11 +187,7 @@ function App() {
 
   return (
     <div className="app">
-      <header className="app-header">
-        <h1>OKLCH Ramp Tool</h1>
-        <p>Build perceptually even color ramps and shape each channel across the scale.</p>
-      </header>
-
+      {/* The title lives in the toolbar, so there's no separate header block. */}
       <RampControls
         stepCount={stepCount}
         gamut={gamut}

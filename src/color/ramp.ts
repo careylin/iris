@@ -136,15 +136,63 @@ export interface Ramp {
   releasedTail: Partial<Record<Channel, true>>
 }
 
-/** Conventional Tailwind-ish token scale, used when generating step names. */
-const DEFAULT_SCALE = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]
+/**
+ * The order in which step names are claimed as the ramp grows.
+ *
+ * Names are *assigned by count*, not spaced evenly across it: the nth step added
+ * always takes the nth name here, and the ramp displays whatever it holds in
+ * ascending order. That's what keeps existing steps' names stable when the count
+ * changes — spacing them evenly (the old behaviour) renumbered every step on
+ * every resize and produced values like 179/307/436 for counts off the scale.
+ *
+ * Three phases, each subdividing the last:
+ *  1. the hundreds, 100–900 — the conventional nine-step token scale;
+ *  2. the fifties, starting at the ends (50, 950) then working inward in pairs
+ *     (150/850, 250/750, …), so an added step lands as far from its neighbours
+ *     as possible rather than crowding one end;
+ *  3. the twenty-fives, in the same end-first order (25, 975, 75/925, …).
+ *
+ * The sequence is exhausted at 39 steps — every multiple of 25 from 25 to 975.
+ * Stopping there is a deliberate simplification: subdividing further would mean
+ * 12.5, and non-integer token names aren't worth the complexity.
+ */
+function buildStepNameOrder(): number[] {
+  const hundreds = Array.from({ length: 9 }, (_, i) => (i + 1) * 100)
 
+  // Both refinement phases share a shape: the two outermost values first, then
+  // inward in low/high pairs that straddle the midpoint.
+  const refine = (first: number, stride: number): number[] => {
+    const order = [first, 1000 - first]
+    for (let low = first + stride; low < 500; low += stride) {
+      order.push(low, 1000 - low)
+    }
+    return order
+  }
+
+  return [...hundreds, ...refine(50, 100), ...refine(25, 50)]
+}
+
+const STEP_NAME_ORDER = buildStepNameOrder()
+
+/** Fewest steps a ramp can hold: two endpoints with nothing between them. */
+export const MIN_STEP_COUNT = 2
+
+/** Most steps a ramp can hold, set by where `STEP_NAME_ORDER` runs out. */
+export const MAX_STEP_COUNT = STEP_NAME_ORDER.length
+
+/**
+ * Names for a ramp of `count` steps, ascending.
+ *
+ * Growing the ramp adds names without disturbing the ones already there, and
+ * shrinking it removes the most recently added — so dropping from 9 steps to 4
+ * leaves 100/200/300/400, and the numbers a palette was authored against don't
+ * shift under an unrelated resize.
+ */
 export function defaultStepNames(count: number): string[] {
-  if (count === DEFAULT_SCALE.length) return DEFAULT_SCALE.map(String)
-  // Evenly spaced multiples of 100 for non-standard step counts.
-  return Array.from({ length: count }, (_, i) =>
-    String(Math.round(((i + 1) / count) * 900 + 50)),
-  )
+  const clamped = Math.min(Math.max(count, 0), MAX_STEP_COUNT)
+  return STEP_NAME_ORDER.slice(0, clamped)
+    .sort((a, b) => a - b)
+    .map(String)
 }
 
 function ease(t: number, kind: Easing): number {
@@ -449,11 +497,19 @@ export function removeControlPoint(ramp: Ramp, index: number, channel: Channel):
  */
 export function setStepCount(ramp: Ramp, count: number): Ramp {
   const names = defaultStepNames(count)
+
+  // Overrides follow the step *name*, not its index. Names are claimed in a
+  // fixed order (see `STEP_NAME_ORDER`), so a new step can appear anywhere in the
+  // ramp — growing 9→10 inserts 50 at the top — and index-matching would slide
+  // every hand-placed point one row along. A `custom` channel never
+  // re-materializes below, so that shift would be permanent.
+  const byName = new Map(ramp.steps.map((step) => [step.name, step.override]))
+
   const resized: Ramp = {
     ...ramp,
-    steps: names.map((name, i) => ({
+    steps: names.map((name) => ({
       name,
-      override: { ...(ramp.steps[i]?.override ?? {}) },
+      override: { ...(byName.get(name) ?? {}) },
     })),
   }
 

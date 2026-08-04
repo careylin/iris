@@ -5,31 +5,31 @@
   text-align: left;
 }
 
-.app-header {
-  margin-bottom: 20px;
-
-  h1 {
-    font-size: 22px;
-    margin: 0 0 4px;
-  }
-
-  p {
-    margin: 0;
-    font-size: 14px;
-    opacity: 0.65;
-  }
-}
-
-/* Ramp-level controls */
+/*
+ * Global toolbar: the app title and every palette-wide control on one row.
+ *
+ * A single rule underneath rather than a bordered card — the bar spans the full
+ * width, so a box outline would draw a redundant second edge against the page
+ * padding. `space-between` pushes the two groups apart, which is what separates
+ * the palette-building controls from the output ones without a divider element.
+ */
 .ramp-controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 16px;
-  padding: 14px 16px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding-bottom: 16px;
   margin-bottom: 20px;
-  border: 1px solid var(--bdr);
-  border-radius: 10px;
+  border-bottom: 1px solid var(--bdr);
+}
+
+/* One cluster of related controls, tighter than the gap between clusters. */
+.ramp-controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }
 
 .control {
@@ -52,6 +52,107 @@
     background: var(--bg-sec);
     color: inherit;
     min-width: 110px;
+  }
+}
+
+/*
+ * Label beside its control instead of above it, for the toolbar. The stacked
+ * default still suits the sidebar, where vertical space is cheaper than width.
+ */
+.control-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+
+  span {
+    white-space: nowrap;
+  }
+
+  select {
+    /* The stacked default reserves 110px so a column of fields aligns; inline in
+       a toolbar that's just dead width. */
+    min-width: 0;
+  }
+}
+
+/*
+ * Number field with -/+ buttons: one bordered group, divided into segments,
+ * rather than three separate bordered controls.
+ *
+ * The `.control` rules above style bare `input`s, so the field and buttons below
+ * reset the border and radius they'd otherwise inherit — the group owns them.
+ */
+.number-stepper {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--bdr);
+  border-radius: var(--radius-xs);
+  background: var(--bg-sec);
+  overflow: hidden;
+  width: fit-content;
+
+  &:focus-within {
+    border-color: var(--bdr-active);
+  }
+}
+
+.control .number-stepper-field {
+  /* The group draws the border; the segment just holds text. */
+  border: none;
+  border-radius: 0;
+  background: none;
+  min-width: 0;
+  width: 3.5em;
+  text-align: left;
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.number-stepper-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  padding: 0;
+  border: none;
+  /* Divider between segments, so the group reads as one control. */
+  border-left: 1px solid var(--bdr);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition: background 120ms ease;
+
+  svg {
+    width: 12px;
+    height: 12px;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    fill: none;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--bg-ter);
+  }
+
+  /* Kept in the layout at the ends so the group's width doesn't jump. */
+  &:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .number-stepper-button {
+    transition: none;
   }
 }
 

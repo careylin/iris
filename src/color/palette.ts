@@ -1,7 +1,7 @@
 import type { Gamut, Oklch } from './oklch'
 import { parseColor } from './oklch'
 import type { Ramp } from './ramp'
-import { createRamp, resolveRamp, setControlPoint } from './ramp'
+import { createRamp, MAX_STEP_COUNT, resolveRamp, setControlPoint } from './ramp'
 
 /**
  * Interchange formats for a whole palette.
@@ -390,6 +390,11 @@ function collect(
 
     const name = path.at(-1) ?? 'Imported'
     if (steps.length >= 2) {
+      if (steps.length > MAX_STEP_COUNT) {
+        warnings.push(
+          `${name}: ${steps.length} steps exceeds the ${MAX_STEP_COUNT}-step maximum, keeping the first ${MAX_STEP_COUNT}`,
+        )
+      }
       ramps.push(rampFromSteps(name, steps))
     } else if (steps.length === 1) {
       // A ramp needs two endpoints to interpolate between.
@@ -416,16 +421,21 @@ function collect(
  * `App.setStepColor` can't write `override` directly.
  */
 function rampFromSteps(name: string, steps: { name: string; color: Oklch }[]): Ramp {
-  const first = steps[0].color
-  const last = steps[steps.length - 1].color
-  const ramp = createRamp(name, first, last, steps.length)
+  // A ramp can't hold more steps than the name sequence supports. Truncating
+  // here keeps `createRamp`'s clamp from silently desynchronising the step array
+  // from `steps`, which would drop the overflow anyway but leave the file's own
+  // names attached to the wrong colors. The caller reports the loss.
+  const kept = steps.slice(0, MAX_STEP_COUNT)
+  const first = kept[0].color
+  const last = kept[kept.length - 1].color
+  const ramp = createRamp(name, first, last, kept.length)
 
   const named: Ramp = {
     ...ramp,
-    steps: ramp.steps.map((step, i) => ({ ...step, name: steps[i].name })),
+    steps: ramp.steps.map((step, i) => ({ ...step, name: kept[i].name })),
   }
 
-  return steps.reduce(
+  return kept.reduce(
     (next, { color }, i) =>
       (['l', 'c', 'h'] as const).reduce(
         (acc, channel) => setControlPoint(acc, i, channel, color[channel]),
