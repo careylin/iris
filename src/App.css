@@ -13,6 +13,10 @@
  * padding. `space-between` pushes the two groups apart, which is what separates
  * the palette-building controls from the output ones without a divider element.
  */
+.nav{
+  margin-right: 24px;
+}
+
 .ramp-controls {
   display: flex;
   flex-wrap: wrap;

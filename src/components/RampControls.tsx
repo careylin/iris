@@ -35,13 +35,8 @@ export function RampControls({
 }: RampControlsProps) {
   return (
     <section className="ramp-controls">
-      <div className="ramp-controls-group">
-        {/* The app's only h1. It reads as part of the toolbar but is still the
-            document's top-level heading, so it stays an h1 rather than becoming
-            a styled span. Type comes entirely from the base `h1` rules in
-            `index.css` — no local override. */}
-        <h1>OKLCH Ramp Tool</h1>
-
+      <div className="ramp-controls-group">    
+        <div className="nav"><h1>OKLCH Ramp Tool</h1></div> 
         <label className="control control-inline">
           <span>Steps</span>
           {/* Bounds come from the model: the ceiling is where the step-name
