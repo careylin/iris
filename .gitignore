@@ -30,6 +30,7 @@ node_modules
 dist
 dist-ssr
 *.local
+.npmrc
 
 # Former GitHub Pages publishing folder, kept ignored so a stray local build
 # can't reintroduce committed build output. Deploys now run from
