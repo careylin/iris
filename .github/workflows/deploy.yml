@@ -7,8 +7,10 @@ on:
   workflow_dispatch:
 
 # Pages needs these to mint an id-token and publish the artifact.
+# `packages: read` lets GITHUB_TOKEN install the private @careylin/crystals.
 permissions:
   contents: read
+  packages: read
   pages: write
   id-token: write
 
@@ -28,10 +30,15 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          # Writes the registry auth line into .npmrc for the private package.
+          registry-url: https://npm.pkg.github.com
+          scope: "@careylin"
 
       # `npm ci` installs straight from package-lock.json and fails if the
       # lockfile and package.json disagree.
       - run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Runs `tsc -b` before `vite build`, so a type error fails the deploy.
       - run: npm run build
