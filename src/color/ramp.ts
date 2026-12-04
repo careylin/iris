@@ -482,6 +482,79 @@ export function removeControlPoint(ramp: Ramp, index: number, channel: Channel):
 }
 
 /**
+ * Make one channel of `target` identical to `source`'s: both endpoints, the
+ * easing, a released tail, and every control point. The other two channels are
+ * left alone, which is what lets ramps share a lightness curve while keeping
+ * their own hue and chroma.
+ *
+ * Steps are matched by index — step count is global, so every ramp has the same
+ * rows in the same order.
+ */
+export function copyChannel(target: Ramp, source: Ramp, channel: Channel): Ramp {
+  return {
+    ...target,
+    from: { ...target.from, [channel]: source.from[channel] },
+    to: { ...target.to, [channel]: source.to[channel] },
+    easing: { ...target.easing, [channel]: source.easing[channel] },
+    releasedTail: source.releasedTail[channel]
+      ? { ...target.releasedTail, [channel]: true }
+      : withoutChannel(target.releasedTail, channel),
+    steps: target.steps.map((step, i) => {
+      const value = source.steps[i]?.override[channel]
+      return {
+        ...step,
+        override:
+          value === undefined
+            ? withoutChannel(step.override, channel)
+            : { ...step.override, [channel]: value },
+      }
+    }),
+  }
+}
+
+/**
+ * Strip a channel's curve back to its simplest shape, so it's easy to sculpt
+ * from scratch.
+ *
+ * Hue collapses to a single point at the top: only the first step stays a
+ * control point and the tail is released, so every step below holds that one
+ * value and dragging the point moves the whole column.
+ *
+ * Lightness and chroma keep their first and last control points and lose
+ * everything between them. "Last" means the last point the channel actually
+ * has, so a released tail stays released: the curve runs straight from the
+ * first point to that one and holds flat below it. The channel goes `custom` so
+ * the freed steps interpolate between the two rather than snapping back to a
+ * named easing's shape.
+ *
+ * Step 0 and the last step are never given an `override` here: their values
+ * live in `from` and `to`, so there is nothing on them to clear.
+ */
+export function simplifyChannel(ramp: Ramp, channel: Channel): Ramp {
+  const last = ramp.steps.length - 1
+
+  // Steps strictly below `keepUntil` lose their points. Hue keeps only the first
+  // point, so every interior step goes (the last is released below); the other
+  // channels clear everything short of their last point.
+  const keepUntil =
+    channel === 'h'
+      ? ramp.steps.length
+      : ramp.steps.reduce((found, _, i) => (isControlPoint(ramp, i, channel) ? i : found), 0)
+
+  const base: Ramp = {
+    ...ramp,
+    easing: { ...ramp.easing, [channel]: 'custom' },
+    steps: ramp.steps.map((step, i) =>
+      i > 0 && i < last && i < keepUntil
+        ? { ...step, override: withoutChannel(step.override, channel) }
+        : step,
+    ),
+  }
+
+  return channel === 'h' ? removeControlPoint(base, last, channel) : base
+}
+
+/**
  * Resize a ramp, preserving overrides on steps that survive the change.
  *
  * Channels still on a named easing are then re-materialized, both to pin the
@@ -524,23 +597,30 @@ export function setStepCount(ramp: Ramp, count: number): Ramp {
 const SIBLING_HUE_SHIFT = 60
 
 /**
- * Build a new ramp as a sibling of an existing one: same lightness and chroma
- * shape, hue rotated so it reads as a distinct but related color.
+ * Copy a ramp under a new id and name, rotating its hue and scaling its chroma.
  *
  * The whole ramp is copied — endpoints, easings, and every control point — and
- * then hue alone is rotated, on the endpoints *and* on each pinned hue point.
- * Rotating only the endpoints would leave a hand-shaped hue curve pointing at
- * the old hue, so a `custom` hue channel would come back unrotated.
+ * then hue is rotated and chroma scaled on the endpoints *and* on each pinned
+ * point. Touching only the endpoints would leave a hand-shaped curve pointing at
+ * the old values, so a `custom` channel would come back unchanged.
+ *
+ * Scaling chroma multiplies every value by one factor, so the curve keeps its
+ * shape and only its height changes.
  */
-export function addedRamp(source: Ramp, name: string): Ramp {
-  const rotate = (h: number) => (h + SIBLING_HUE_SHIFT) % 360
+function deriveRamp(
+  source: Ramp,
+  name: string,
+  { hueShift, chromaScale }: { hueShift: number; chromaScale: number },
+): Ramp {
+  const rotate = (h: number) => (((h + hueShift) % 360) + 360) % 360
+  const scale = (c: number) => Math.min(c * chromaScale, MAX_CHROMA)
 
   return {
     ...source,
     id: `ramp-${nextRampId++}`,
     name,
-    from: { ...source.from, h: rotate(source.from.h) },
-    to: { ...source.to, h: rotate(source.to.h) },
+    from: { ...source.from, h: rotate(source.from.h), c: scale(source.from.c) },
+    to: { ...source.to, h: rotate(source.to.h), c: scale(source.to.c) },
     easing: { ...source.easing },
     releasedTail: { ...source.releasedTail },
     steps: source.steps.map((step) => ({
@@ -548,9 +628,93 @@ export function addedRamp(source: Ramp, name: string): Ramp {
       override: {
         ...step.override,
         ...(step.override.h === undefined ? {} : { h: rotate(step.override.h) }),
+        ...(step.override.c === undefined ? {} : { c: scale(step.override.c) }),
       },
     })),
   }
+}
+
+/**
+ * Build a new ramp as a sibling of an existing one: same lightness and chroma
+ * shape, hue rotated so it reads as a distinct but related color.
+ */
+export function addedRamp(source: Ramp, name: string): Ramp {
+  return deriveRamp(source, name, { hueShift: SIBLING_HUE_SHIFT, chromaScale: 1 })
+}
+
+/**
+ * Set all three channels of one step at once.
+ *
+ * Interior steps pin each channel through `setControlPoint` rather than writing
+ * `override` directly: a channel still on a named easing is generated from the
+ * endpoints and ignores overrides entirely, so a direct write would be silently
+ * discarded. Folding over the channels flips each to `custom` and freezes the
+ * existing shape, exactly as dragging the curve does. The first step is the
+ * curve's anchor, so it just moves `from`.
+ */
+export function pinStepColor(ramp: Ramp, index: number, color: Oklch): Ramp {
+  if (index === 0) return { ...ramp, from: { ...color } }
+  // Includes the last step: `setControlPoint` writes through to `to` and
+  // re-anchors a released tail, which a direct `to` assignment would skip.
+  return (['l', 'c', 'h'] as Channel[]).reduce(
+    (next, channel) => setControlPoint(next, index, channel, color[channel]),
+    ramp,
+  )
+}
+
+/** The step whose lightness is nearest to `lightness` — where a color most naturally sits. */
+export function closestStepIndex(ramp: Ramp, lightness: number): number {
+  return rawRamp(ramp).reduce(
+    (best, color, i, all) =>
+      Math.abs(color.l - lightness) < Math.abs(all[best].l - lightness) ? i : best,
+    0,
+  )
+}
+
+/**
+ * A chroma below this is treated as grey: its hue is noise, and a source ramp
+ * this flat has no chroma shape worth scaling.
+ */
+const ACHROMATIC_CHROMA = 0.005
+
+/**
+ * Build a new ramp from a color, with that color exactly on step `index`.
+ *
+ * It starts from `source`'s lightness and chroma shape — so the new ramp feels
+ * like a sibling — then rotates the hue so the ramp passes through the color's
+ * hue, and scales chroma so the curve meets the color's chroma at that step.
+ * Pinning the step afterwards only has to correct what's left over, which keeps
+ * the curve from kinking at the pinned step.
+ *
+ * A grey color (or a grey source, whose chroma can't be scaled up from nothing)
+ * skips the part that would be meaningless: grey keeps the source hue and
+ * scales chroma to zero, a grey source keeps its chroma and relies on the pin.
+ *
+ * `keepLightness` leaves the step at the source's lightness instead of the
+ * color's. While lightness is linked across ramps the new ramp has to share the
+ * source's curve exactly; a pinned point would be copied onto every ramp on the
+ * next edit.
+ */
+export function seededRamp(
+  source: Ramp,
+  name: string,
+  color: Oklch,
+  index: number,
+  { keepLightness = false }: { keepLightness?: boolean } = {},
+): Ramp {
+  const at = rawRamp(source)[index]
+  const chromatic = color.c >= ACHROMATIC_CHROMA && Number.isFinite(color.h)
+
+  const derived = deriveRamp(source, name, {
+    hueShift: chromatic ? color.h - at.h : 0,
+    chromaScale: at.c >= ACHROMATIC_CHROMA ? color.c / at.c : 1,
+  })
+
+  return pinStepColor(derived, index, {
+    l: keepLightness ? at.l : color.l,
+    c: color.c,
+    h: chromatic ? color.h : at.h,
+  })
 }
 
 /**

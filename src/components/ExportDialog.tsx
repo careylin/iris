@@ -1,13 +1,25 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import {
+  Button,
+  Callout,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  SegmentedControl,
+  TabBar,
+  Text,
+  Textarea,
+} from '@careylin/crystals'
 import type { ExportFormat } from '../color/palette'
 import { EXPORT_FORMATS, exportFilename, exportPalette, parsePalette } from '../color/palette'
 import type { Gamut } from '../color/oklch'
 import type { Ramp } from '../color/ramp'
 
 interface ExportDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
   ramps: Ramp[]
   gamut: Gamut
-  onClose: () => void
   /** Replaces the whole palette — import is all-or-nothing. */
   onImport: (ramps: Ramp[]) => void
 }
@@ -17,7 +29,20 @@ type Tab = 'export' | 'import'
 /** SVG carries colors but not ramp/step names, so it can't be read back. */
 const IMPORT_FORMATS = EXPORT_FORMATS.filter((format) => format.id !== 'svg')
 
-export function ExportDialog({ ramps, gamut, onClose, onImport }: ExportDialogProps) {
+const FORMAT_OPTIONS = EXPORT_FORMATS.map((format) => ({
+  value: format.id,
+  label: format.label,
+}))
+
+/**
+ * Escape, a backdrop click and the X all close it, and Crystals' `Dialog` traps
+ * focus and returns it to whatever opened it.
+ *
+ * `DialogContent` only mounts its children while open, but this component's
+ * state lives above the `Dialog`, so it is reset on each open to start fresh on
+ * the Export tab with an empty import draft.
+ */
+export function ExportDialog({ open, onOpenChange, ramps, gamut, onImport }: ExportDialogProps) {
   const [tab, setTab] = useState<Tab>('export')
   const [format, setFormat] = useState<ExportFormat>('json')
   const [copied, setCopied] = useState(false)
@@ -25,6 +50,22 @@ export function ExportDialog({ ramps, gamut, onClose, onImport }: ExportDialogPr
   const [status, setStatus] = useState<
     { kind: 'error' | 'ok'; message: string; warnings?: string[] } | null
   >(null)
+  const [wasOpen, setWasOpen] = useState(open)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const panelId = useId()
+
+  // Reset on open rather than on close, so nothing visibly resets during the
+  // exit fade. Adjusting during render avoids a wasted pass through an effect.
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setTab('export')
+      setFormat('json')
+      setCopied(false)
+      setDraft('')
+      setStatus(null)
+    }
+  }
 
   const code = exportPalette(ramps, gamut, format)
 
@@ -75,84 +116,66 @@ export function ExportDialog({ ramps, gamut, onClose, onImport }: ExportDialogPr
   }
 
   return (
-    <div
-      className="dialog-backdrop"
-      // Clicking the backdrop dismisses, but a click inside the panel must not
-      // bubble up and close it.
-      onClick={onClose}
-      role="presentation"
-    >
-      <div
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Export and import palette"
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') onClose()
-        }}
-      >
-        <header className="dialog-header">
-          <div className="dialog-tabs">
-            {(['export', 'import'] as Tab[]).map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={`dialog-tab${tab === option ? ' is-active' : ''}`}
-                onClick={() => setTab(option)}
-                aria-pressed={tab === option}
-              >
-                {option === 'export' ? 'Export' : 'Import'}
-              </button>
-            ))}
-          </div>
-          <button type="button" className="dialog-close" onClick={onClose} aria-label="Close">
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M4 4l8 8M12 4l-8 8" />
-            </svg>
-          </button>
-        </header>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent size="lg" title="Palette">
+        <TabBar
+          aria-label="Export or import"
+          size="sm"
+          value={tab}
+          onChange={setTab}
+          items={[
+            { value: 'export', label: 'Export', 'aria-controls': `${panelId}-export` },
+            { value: 'import', label: 'Import', 'aria-controls': `${panelId}-import` },
+          ]}
+        />
 
         {tab === 'export' ? (
-          <>
-            <div className="dialog-formats">
-              {EXPORT_FORMATS.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  className={`format-chip${format === option.id ? ' is-active' : ''}`}
-                  onClick={() => setFormat(option.id)}
-                  aria-pressed={format === option.id}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+          <div id={`${panelId}-export`} role="tabpanel" aria-label="Export" className="dialog-panel">
+            <SegmentedControl
+              aria-label="Export format"
+              size="sm"
+              options={FORMAT_OPTIONS}
+              value={format}
+              onChange={setFormat}
+            />
 
-            <textarea className="dialog-code" value={code} readOnly spellCheck={false} />
+            <Textarea
+              mono
+              readOnly
+              resize="none"
+              wrap="off"
+              rows={14}
+              aria-label="Exported palette"
+              value={code}
+              spellCheck={false}
+            />
 
-            <footer className="dialog-actions">
-              <span className="dialog-note">
+            <DialogFooter>
+              <Text catalog className="dialog-note">
                 {ramps.length} ramp{ramps.length === 1 ? '' : 's'} · OKLCH · {gamut} gamut
-              </span>
-              <button type="button" className="dialog-button" onClick={download}>
+              </Text>
+              <Button variant="secondary" onClick={download}>
                 Download
-              </button>
-              <button type="button" className="dialog-button is-primary" onClick={copy}>
+              </Button>
+              <Button variant="primary" onClick={copy}>
                 {copied ? 'Copied' : 'Copy'}
-              </button>
-            </footer>
-          </>
+              </Button>
+            </DialogFooter>
+          </div>
         ) : (
-          <>
-            <p className="dialog-note dialog-hint">
-              Paste {IMPORT_FORMATS.map((format) => format.label).join(', ')}, or design-token
-              JSON. Values can be any CSS color — hex, <code>rgb()</code>, <code>lch()</code>,
-              names — and convert to OKLCH. Replaces the current palette.
-            </p>
+          <div id={`${panelId}-import`} role="tabpanel" aria-label="Import" className="dialog-panel">
+            <Text as="p" size={100} color="secondary" className="dialog-hint">
+              Paste {IMPORT_FORMATS.map((format) => format.label).join(', ')}, or design-token JSON.
+              Values can be any CSS color — hex, <code>rgb()</code>, <code>lch()</code>, names — and
+              convert to OKLCH. Replaces the current palette.
+            </Text>
 
-            <textarea
-              className="dialog-code"
+            <Textarea
+              mono
+              resize="none"
+              wrap="off"
+              rows={14}
+              aria-label="Palette to import"
               value={draft}
               onChange={(event) => {
                 setDraft(event.target.value)
@@ -164,43 +187,45 @@ export function ExportDialog({ ramps, gamut, onClose, onImport }: ExportDialogPr
             />
 
             {status && (
-              <div className={`dialog-status${status.kind === 'error' ? ' is-error' : ''}`}>
+              <Callout
+                size="sm"
+                tone={status.kind === 'error' ? 'negative' : 'positive'}
+                role={status.kind === 'error' ? 'alert' : 'status'}
+              >
                 {status.message}
                 {status.warnings && status.warnings.length > 0 && (
                   <ul className="dialog-warnings">
                     {status.warnings.slice(0, 6).map((warning) => (
                       <li key={warning}>{warning}</li>
                     ))}
-                    {status.warnings.length > 6 && (
-                      <li>…and {status.warnings.length - 6} more</li>
-                    )}
+                    {status.warnings.length > 6 && <li>…and {status.warnings.length - 6} more</li>}
                   </ul>
                 )}
-              </div>
+              </Callout>
             )}
 
-            <footer className="dialog-actions">
-              <label className="dialog-button">
+            <DialogFooter>
+              {/* A Button renders a <button>, so it can't wrap the file input the way
+                  a <label> could; it opens the hidden input instead. */}
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".json,.ts,.js,.css,.txt,application/json,text/css,text/plain"
+                className="visually-hidden"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(event) => readFile(event.target.files?.[0])}
+              />
+              <Button variant="secondary" onClick={() => fileInput.current?.click()}>
                 Choose file
-                <input
-                  type="file"
-                  accept=".json,.ts,.js,.css,.txt,application/json,text/css,text/plain"
-                  className="visually-hidden"
-                  onChange={(event) => readFile(event.target.files?.[0])}
-                />
-              </label>
-              <button
-                type="button"
-                className="dialog-button is-primary"
-                onClick={runImport}
-                disabled={draft.trim() === ''}
-              >
+              </Button>
+              <Button variant="primary" onClick={runImport} disabled={draft.trim() === ''}>
                 Import
-              </button>
-            </footer>
-          </>
+              </Button>
+            </DialogFooter>
+          </div>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

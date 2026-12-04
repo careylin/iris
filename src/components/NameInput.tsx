@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Input } from '@careylin/crystals'
 
 interface NameInputProps {
   value: string
@@ -34,8 +35,10 @@ export function NameInput({ value, label, onChange }: NameInputProps) {
   }
 
   return (
-    <input
+    <Input
       className="ramp-name"
+      variant="ghost"
+      size="sm"
       value={draft ?? value}
       aria-label={label}
       spellCheck={false}

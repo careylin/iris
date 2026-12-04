@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react'
+import { Card, FieldRow, Heading, Select, Stack } from '@careylin/crystals'
 import type { Channel, Easing, Ramp } from '../color/ramp'
 import { CHANNEL_LABELS, EASING_LABELS, SELECTABLE_EASINGS } from '../color/ramp'
 
@@ -15,16 +17,22 @@ const CHANNELS: Channel[] = ['l', 'c', 'h']
  */
 export function EasingControls({ ramp, onEasingChange }: EasingControlsProps) {
   return (
-    <section className="easing-controls">
-      <header className="card-header">
-        <h3>{ramp.name} easing</h3>
-      </header>
+    <Card>
+      <Stack gap={150}>
+        <Heading as="h3" size={300} family='sans'>
+          {ramp.name} easing
+        </Heading>
 
-      <div className="easing-rows">
         {CHANNELS.map((channel) => (
-          <label key={channel} className="control control-row">
-            <span>{CHANNEL_LABELS[channel]}</span>
-            <select
+          <FieldRow
+            key={channel}
+            label={CHANNEL_LABELS[channel]}
+            size="sm"
+            style={{ '--cry-fieldrow-label-width': '72px' } as CSSProperties}
+          >
+            <Select
+              aria-label={CHANNEL_LABELS[channel]}
+              size="sm"
               value={ramp.easing[channel]}
               onChange={(event) => onEasingChange(channel, event.target.value as Easing)}
             >
@@ -39,10 +47,10 @@ export function EasingControls({ ramp, onEasingChange }: EasingControlsProps) {
                   {EASING_LABELS[easing]}
                 </option>
               ))}
-            </select>
-          </label>
+            </Select>
+          </FieldRow>
         ))}
-      </div>
-    </section>
+      </Stack>
+    </Card>
   )
 }

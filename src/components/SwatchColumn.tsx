@@ -1,3 +1,5 @@
+import { Badge, IconButton } from '@careylin/crystals'
+import { TriangleAlert, X } from 'lucide-react'
 import type { Gamut, Oklch } from '../color/oklch'
 import { contrastAgainst, isInGamut, readableTextOn, toCss, toHex } from '../color/oklch'
 import { NameInput } from './NameInput'
@@ -39,17 +41,15 @@ export function SwatchColumn({
       <div className="swatch-column-header">
         <NameInput value={name} label={`Name for ${name} ramp`} onChange={onNameChange} />
         {onRemove && (
-          <button
-            type="button"
+          <IconButton
             className="ramp-remove"
+            variant="ghost"
+            size="xs"
             onClick={onRemove}
-            title="Delete ramp"
             aria-label={`Delete ${name} ramp`}
           >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M4 4l8 8M12 4l-8 8" />
-            </svg>
-          </button>
+            <X />
+          </IconButton>
         )}
       </div>
       {colors.map((color, i) => {
@@ -71,12 +71,16 @@ export function SwatchColumn({
             <span className="swatch-name">{stepNames[i]}</span>
             <span className="swatch-meta">
               {clamped && (
-                <span className="badge badge-warn" title={`Out of ${gamut} gamut — chroma reduced`}>
-                  ⚠
-                </span>
+                <Badge
+                  tone="caution"
+                  icon={<TriangleAlert />}
+                  title={`Out of ${gamut} gamut — chroma reduced`}
+                >
+                  <span className="visually-hidden">Out of {gamut} gamut</span>
+                </Badge>
               )}
               <span
-                className={`badge${passes ? '' : ' badge-fail'}`}
+                className={`swatch-contrast${passes ? '' : ' is-fail'}`}
                 title={`Contrast ${Math.max(onWhite, onBlack).toFixed(2)}:1 against ${
                   onWhite > onBlack ? 'white' : 'black'
                 }`}

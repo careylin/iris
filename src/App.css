@@ -1,427 +1,66 @@
-.app {
-  min-height: 100vh;
-  padding: 24px 28px 48px;
-  box-sizing: border-box;
-  text-align: left;
-}
-
 /*
- * Global toolbar: the app title and every palette-wide control on one row.
- *
- * A single rule underneath rather than a bordered card — the bar spans the full
- * width, so a box outline would draw a redundant second edge against the page
- * padding. `space-between` pushes the two groups apart, which is what separates
- * the palette-building controls from the output ones without a divider element.
+ * Page spacing. The header and pane are `padded` and the content carries the
+ * page margin, so every edge follows Crystals' own margin. What's left is the
+ * vertical rhythm, which the layout doesn't set.
  */
-.nav{
-  margin-right: 24px;
+.app-header {
+  padding-block-start: var(--cry-space-300);
 }
 
-.ramp-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px 24px;
-  padding-bottom: 16px;
-  margin-bottom: 20px;
-  border-bottom: 1px solid var(--bdr);
+/* One rule under the toolbar, inset by the page margin rather than edge to edge. */
+.app-toolbar {
+  padding-bottom: var(--cry-space-200);
+  border-bottom: 1px solid var(--cry-color-bdr-base);
 }
 
-/* One cluster of related controls, tighter than the gap between clusters. */
-.ramp-controls-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
+.app-content,
+.app-pane-body {
+  padding-block: var(--cry-space-300) var(--cry-space-600);
 }
 
-.control {
+/* Chip beside the color the "From color" popover read, so a pasted hex is
+   confirmed by eye as well as by its oklch() value. */
+.seed-swatch {
+  flex: none;
+  width: var(--cry-space-300);
+  height: var(--cry-space-300);
+  border: 1px solid var(--cry-color-bdr-base);
+  border-radius: var(--cry-radius-xs);
+}
+
+/* Export / import dialog. The frame, tabs, fields, buttons and message come from
+   Crystals; what's left is the panel layout. */
+.dialog-panel {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  font-size: 12px;
-
-  span {
-    opacity: 0.65;
-  }
-
-  input,
-  select {
-    font: inherit;
-    font-size: 13px;
-    padding: 5px 8px;
-    border-radius: 6px;
-    border: 1px solid var(--bdr);
-    background: var(--bg-sec);
-    color: inherit;
-    min-width: 110px;
-  }
+  gap: var(--cry-space-150);
 }
 
-/*
- * Label beside its control instead of above it, for the toolbar. The stacked
- * default still suits the sidebar, where vertical space is cheaper than width.
- */
-.control-inline {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-
-  span {
-    white-space: nowrap;
-  }
-
-  select {
-    /* The stacked default reserves 110px so a column of fields aligns; inline in
-       a toolbar that's just dead width. */
-    min-width: 0;
-  }
-}
-
-/*
- * Number field with -/+ buttons: one bordered group, divided into segments,
- * rather than three separate bordered controls.
- *
- * The `.control` rules above style bare `input`s, so the field and buttons below
- * reset the border and radius they'd otherwise inherit — the group owns them.
- */
-.number-stepper {
-  display: flex;
-  align-items: stretch;
-  border: 1px solid var(--bdr);
-  border-radius: var(--radius-xs);
-  background: var(--bg-sec);
-  overflow: hidden;
-  width: fit-content;
-
-  &:focus-within {
-    border-color: var(--bdr-active);
-  }
-}
-
-.control .number-stepper-field {
-  /* The group draws the border; the segment just holds text. */
-  border: none;
-  border-radius: 0;
-  background: none;
-  min-width: 0;
-  width: 3.5em;
-  text-align: left;
-
-  &:focus-visible {
-    outline: none;
-  }
-}
-
-.number-stepper-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  padding: 0;
-  border: none;
-  /* Divider between segments, so the group reads as one control. */
-  border-left: 1px solid var(--bdr);
-  border-radius: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-  transition: background 120ms ease;
-
-  svg {
-    width: 12px;
-    height: 12px;
-    stroke: currentColor;
-    stroke-width: 1.75;
-    stroke-linecap: round;
-    fill: none;
-  }
-
-  &:hover:not(:disabled) {
-    background: var(--bg-ter);
-  }
-
-  /* Kept in the layout at the ends so the group's width doesn't jump. */
-  &:disabled {
-    opacity: 0.35;
-    cursor: default;
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .number-stepper-button {
-    transition: none;
-  }
-}
-
-.link-button {
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  font-size: 12px;
-  color: var(--accent);
-  cursor: pointer;
-  text-decoration: underline;
-}
-
-/* Adds a ramp — sits with the global settings, not scoped to one ramp. */
-.add-ramp {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: inherit;
-  font-size: 13px;
-  padding: 6px 12px 6px 9px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--bdr);
-  background: var(--bg-sec);
-  color: inherit;
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease;
-
-  svg {
-    width: 13px;
-    height: 13px;
-    stroke: currentColor;
-    stroke-width: 1.75;
-    stroke-linecap: round;
-    fill: none;
-  }
-
-  &:hover {
-    background: var(--bg-ter);
-    border-color: var(--bdr-active);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .add-ramp {
-    transition: none;
-  }
-}
-
-/* Export / import dialog */
-.dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: rgb(0 0 0 / 45%);
-}
-
-.dialog {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: min(720px, 100%);
-  max-height: min(80vh, 720px);
-  padding: 14px;
-  box-sizing: border-box;
-  text-align: left;
-  background: var(--bg-pri);
-  border: 1px solid var(--bdr);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow);
-}
-
-.dialog-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dialog-tabs {
-  display: flex;
-  gap: 4px;
-}
-
-.dialog-tab {
-  font: inherit;
-  font-size: 13px;
-  padding: 5px 12px;
-  border-radius: var(--radius-xs);
-  border: 1px solid transparent;
-  background: none;
-  color: inherit;
-  opacity: 0.6;
-  cursor: pointer;
-
-  &.is-active {
-    opacity: 1;
-    font-weight: 600;
-    background: var(--bg-sec);
-    border-color: var(--bdr);
-  }
-}
-
-.dialog-close {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  background: none;
-  border: 1px solid transparent;
-  border-radius: var(--radius-xxs);
-  color: inherit;
-  opacity: 0.6;
-  cursor: pointer;
-
-  svg {
-    width: 13px;
-    height: 13px;
-    stroke: currentColor;
-    stroke-width: 1.75;
-    stroke-linecap: round;
-    fill: none;
-  }
-
-  &:hover {
-    opacity: 1;
-    background: var(--bg-sec);
-    border-color: var(--bdr);
-  }
-}
-
-.dialog-formats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.format-chip {
-  font: inherit;
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: var(--radius-round);
-  border: 1px solid var(--bdr);
-  background: var(--bg-sec);
-  color: inherit;
-  cursor: pointer;
-
-  &.is-active {
-    background: var(--fg-pri);
-    border-color: var(--fg-pri);
-    color: var(--bg-pri);
-  }
-}
-
-/* The code panel is the tall element, so it takes the dialog's spare height. */
-.dialog-code {
-  flex: 1;
-  min-height: 240px;
-  resize: none;
-  padding: 10px 12px;
-  box-sizing: border-box;
-  font-family: var(--code);
-  font-size: 12px;
-  line-height: 1.5;
-  tab-size: 2;
-  white-space: pre;
-  color: inherit;
-  background: var(--bg-sec);
-  border: 1px solid var(--bdr);
-  border-radius: var(--radius-xs);
-
-  &:focus {
-    outline: none;
-    border-color: var(--bdr-active);
-  }
-}
-
+/* Pushes the footer's buttons to the right, whatever text sits beside them. */
 .dialog-note {
-  font-size: 12px;
-  opacity: 0.65;
+  margin-inline-end: auto;
 }
 
 .dialog-hint {
   line-height: 1.5;
 
   code {
-    font-size: 11px;
+    font-size: 0.9em;
     padding: 1px 4px;
-    background: var(--code-bg);
+    border-radius: var(--cry-radius-xs);
+    background: var(--cry-color-bg-tertiary);
   }
 }
 
-.dialog-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-
-  /* Pushes the buttons to the right, whatever text sits alongside them. */
-  .dialog-note {
-    margin-inline-end: auto;
-  }
-}
-
-/* Also used on a <label> wrapping the file input, so it needs explicit
-   alignment rather than relying on button's built-in centring. */
-.dialog-button {
-  display: inline-flex;
-  align-items: center;
-  font: inherit;
-  font-size: 13px;
-  padding: 6px 14px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--bdr);
-  background: var(--bg-sec);
-  color: inherit;
-  cursor: pointer;
-
-  &:hover {
-    background: var(--bg-ter);
-    border-color: var(--bdr-active);
-  }
-
-  &.is-primary {
-    background: var(--fg-pri);
-    border-color: var(--fg-pri);
-    color: var(--bg-pri);
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-}
-
-.dialog-status {
-  font-size: 12px;
-  padding: 8px 10px;
-  border-radius: var(--radius-xs);
-  background: var(--bg-sec);
-  border: 1px solid var(--bdr);
-
-  &.is-error {
-    border-color: oklch(0.65 0.19 25);
-    color: oklch(0.5 0.19 25);
-  }
-}
-
+/* Crystals' reset strips list markers, so the bullets are put back here. */
 .dialog-warnings {
-  margin: 6px 0 0;
-  padding-inline-start: 18px;
-  opacity: 0.75;
+  margin: var(--cry-space-75) 0 0;
+  padding-inline-start: var(--cry-space-250);
+  list-style: disc;
 }
 
-/* Hides the file input while leaving it focusable and screen-reader visible. */
+/* Hides the file input while leaving it in the DOM; also used for text that only
+   a screen reader needs. */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -433,154 +72,144 @@
   white-space: nowrap;
 }
 
-/* Layout: ramps | curves | picker sidebar */
+/* Layout: ramps | curves. The picker sidebar is a PageLayoutPane. The ramps take
+   the width they need up to half the container, then scroll, so the curves keep
+   their room however many ramps there are. */
 .workspace {
   display: grid;
-  grid-template-columns: auto 1fr 360px;
-  gap: 20px;
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+  gap: var(--cry-space-100);
   align-items: start;
 
-  @media (max-width: 1200px) {
-    grid-template-columns: 1fr;
+  @media (max-width: 900px) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 /* Ramps sit side by side, each its own rounded column. */
 .ramp-columns {
   display: flex;
-  gap: 4px;
+  gap: var(--cry-space-50);
   align-items: start;
+  overflow-x: auto;
 }
 
 /* Swatch column */
 .swatch-column {
-  width: 80px;
+  width: 96px;
   flex: none;
-  border: 1px solid var(--bdr);
-  border-radius: 10px;
+  border: 1px solid var(--cry-color-bdr-base);
+  border-radius: var(--cry-radius-md);
   overflow: hidden;
 
   /* Marks the ramp the curves and sidebar are currently acting on. */
   &.is-active {
-    border-color: var(--bdr-active);
+    border-color: var(--cry-color-fg-primary);
   }
 }
 
+/* Both header rows set an explicit height rather than letting their content and
+   padding decide it, so they line up across the swatch columns and curve editors.
+   It fits the name field (an `sm` control) with the column header's padding and
+   its bottom border. */
 .swatch-column-header,
 .curve-header {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--bdr);
-  opacity: 0.75;
-}
+  --header-height: calc(var(--cry-size-ctrl-sm) + var(--cry-space-50) * 2 + 1px);
 
-/* Holds the editable name plus the delete button, which appears on hover. */
-.swatch-column-header {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 4px 4px 6px;
+  box-sizing: border-box;
+  height: var(--header-height);
+  /* Matches the text in the name input beside it. */
+  font-size: var(--cry-fontsize-100);
+  font-weight: 600;
+  padding: 0 var(--cry-space-150);
+  border-bottom: 1px solid var(--cry-color-bdr-base);
+  color: var(--cry-color-fg-secondary);
+}
+
+/* Title on the left, the sweep button trailing. The end padding matches
+   `.curve-row`'s, so the button lines up with the add/remove buttons below it. */
+.curve-header {
+  justify-content: space-between;
+  padding-inline-end: 10px;
+}
+
+/* The header's icon buttons, kept together on the trailing side. */
+.curve-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--cry-space-50);
+}
+
+/* Holds the editable name. The delete button is laid over the name field's
+   trailing edge rather than sitting beside it, so the name gets the whole width. */
+.swatch-column-header {
+  position: relative;
+  gap: var(--cry-space-50);
+  padding: var(--cry-space-50);
 
   &:hover .ramp-remove,
   &:focus-within .ramp-remove {
-    opacity: 0.7;
+    opacity: 1;
+    pointer-events: auto;
   }
 }
 
-/* Reads as the column's title until hovered or focused, but is a real input. */
+.swatch-column-header .ramp-name {
+  --cry-ctrl-padd-md: var(--cry-ctrl-padd-xs);
+}
+
+/* Crystals' ghost Input reads as the column's title until hovered or focused.
+   The class lands on its wrapper, which fills the header. */
 .ramp-name {
   flex: 1;
   min-width: 0;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 5px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-xxs);
-  color: inherit;
-  cursor: text;
-  transition: background 120ms ease, border-color 120ms ease;
-
-  &:hover {
-    background: var(--bg-sec);
-    border-color: var(--bdr);
-  }
-
-  &:focus {
-    outline: none;
-    background: var(--bg-sec);
-    border-color: var(--bdr-active);
-  }
 }
 
-/* Shares the curve row's add/remove styling: hidden until the header is
-   hovered, and absent entirely while only one ramp is left. */
-.ramp-remove {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  background: transparent;
-  border: 1px solid color-mix(in oklch, currentColor 40%, transparent);
-  border-radius: var(--radius-xxs);
-  color: inherit;
-  cursor: pointer;
+/* Hidden until the header is hovered, and absent entirely while only one ramp is
+   left. Keyboard focus brings it back too. Out of the flow, so it takes no room;
+   while hidden it also ignores the pointer, or it would block the name field's
+   trailing edge. The header is a centering flex container, so with no `top` set
+   it keeps its vertical position.
+
+   It sits over the name's text, and Crystals' ghost fills are transparent at rest
+   and a translucent tint on hover, so the name would show through. The fills are
+   remapped onto an opaque base: `bg-primary`, which is what the name field shows
+   once it's hovered or focused. Hover and pressed keep their tints, layered on top.
+   The selector is two classes so it beats the variant's own variable defaults. */
+.swatch-column-header .ramp-remove {
+  --cry-ctrl-bgcolor: var(--cry-color-bg-primary);
+  --cry-ctrl-bgcolor-hover:
+    linear-gradient(var(--cry-color-bg-secondary) 0 100%), var(--cry-color-bg-primary);
+  --cry-ctrl-bgcolor-active:
+    linear-gradient(var(--cry-color-bg-tertiary) 0 100%), var(--cry-color-bg-primary);
+
+  position: absolute;
+  inset-inline-end: var(--cry-space-75);
   opacity: 0;
-  transition: opacity 120ms ease, background 120ms ease, border-color 120ms ease;
+  pointer-events: none;
 
-  svg {
-    width: 12px;
-    height: 12px;
-    stroke: currentColor;
-    stroke-width: 1.75;
-    stroke-linecap: round;
-    fill: none;
-  }
-
-  /* Header hover brings it to 70%; hovering the glyph itself takes it to full. */
-  &:hover {
-    opacity: 1;
-    background: var(--bg-ter);
-    border-color: var(--bdr-active);
-  }
-
-  /* Keyboard users need it visible when focused, not just on hover. */
+  &:hover,
   &:focus-visible {
     opacity: 1;
-    background: var(--bg-ter);
-    border-color: var(--bdr-active);
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ramp-name,
-  .ramp-remove {
-    transition: none;
+    pointer-events: auto;
   }
 }
 
 .swatch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: start;
   width: 100%;
-  height: var(--ctrl-height-xl);
-  padding: 0 10px;
-  border: none;
+  /* Matches ROW_HEIGHT in CurveEditor, so a ramp's rows line up with the curves. */
+  height: 64px;
+  padding: var(--cry-space-75);
   border-bottom: 1px solid rgb(0 0 0 / 8%);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  box-sizing: border-box;
+  font-size: var(--cry-fontsize-75);
 
   &.is-selected {
-    outline: 2px solid var(--fg-pri);
+    outline: 2px solid var(--cry-color-fg-primary);
     outline-offset: -2px;
   }
 }
@@ -588,39 +217,42 @@
 .swatch-name {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  align-self: flex-start;
-  margin-top: 4px;
+  justify-self: start;
 }
 
 .swatch-meta {
+  /* Bottom-right corner of the swatch; the name takes the top-left. */
+  align-self: end;
+  justify-self: end;
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
-  opacity: 0.85;
   font-variant-numeric: tabular-nums;
 }
 
-.badge-fail {
-  opacity: 0.45;
+/* Plain text in the swatch's readable color; dimmed when neither black nor white
+   reaches AA (4.5:1) on it. */
+.swatch-contrast {
+  font-size: var(--cry-fontsize-caption);
+  font-weight: var(--cry-fontweight-medium);
 }
 
-.badge-warn {
-  font-size: 12px;
+.swatch-contrast.is-fail {
+  opacity: 0.45;
 }
 
 /* Curve editors */
 .curves {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 0px;
-  border: 1px solid var(--bdr);
-  border-radius: var(--radius-md);
+  gap: 0;
+  border: 1px solid var(--cry-color-bdr-base);
+  border-radius: var(--cry-radius-md);
   overflow: hidden;
 }
 
 .curve-editor {
-  border-inline-end: 1px solid var(--bdr);
+  border-inline-end: 1px solid var(--cry-color-bdr-base);
   overflow: hidden;
 }
 
@@ -641,11 +273,10 @@
   justify-content: space-between;
   gap: 4px;
   padding: 0 10px;
-  box-sizing: border-box;
   border-bottom: 1px solid rgb(0 0 0 / 8%);
 
   &.is-selected {
-    outline: 2px solid var(--fg-pri);
+    outline: 2px solid var(--cry-color-fg-primary);
     outline-offset: -2px;
   }
 
@@ -656,67 +287,31 @@
   }
 }
 
-/* Shares the value input's field styling — same backing, tints, and radius. */
+/* A Crystals IconButton whose colors are pointed at the row (see CurveEditor).
+   Shares the value input's backing, tints and radius. */
 .point-action {
-  display: grid;
-  place-items: center;
   flex: none;
-  width: 24px;
-  height: 24px;
-  padding: 0;
   align-self: flex-start;
   margin-top: 4px;
   position: relative;
   z-index: 2;
-  background: var(--field-bg);
-  border: 1px solid currentColor;
-  border-color: color-mix(in oklch, currentColor 40%, transparent);
-  border-radius: var(--radius-xxs);
-  cursor: pointer;
   opacity: 0;
-  transition: opacity 120ms ease, background 120ms ease, border-color 120ms ease;
-
-  svg {
-    width: 12px;
-    height: 12px;
-    stroke: currentColor;
-    stroke-width: 1.75;
-    stroke-linecap: round;
-    fill: none;
-  }
 
   /* Row hover brings it to 70%; hovering the glyph itself takes it to full. */
-  &:hover {
-    opacity: 1;
-    background: var(--field-fill-hover);
-    border-color: var(--field-bdr-hover);
-  }
-
-  /* Keyboard users need it visible when focused, not just on hover. */
+  &:hover,
   &:focus-visible {
     opacity: 1;
-    background: var(--field-fill-focus);
-    border-color: var(--field-bdr-focus);
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .point-action {
-    transition: none;
   }
 }
 
 /* Reads as plain text until hovered or focused, but is always a real input. */
 .curve-value {
-  font: inherit;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   opacity: 0.9;
   align-self: flex-start;
   margin-top: 4px;
-  width: 5ch;
+  width: 6ch;
   padding: 2px 4px;
   /* Above the curve overlay so the line can't cut through the digits. */
   position: relative;
@@ -725,7 +320,7 @@
      line passes behind it, without hiding the line entirely. */
   background: var(--field-bg);
   border: 1px solid transparent;
-  border-radius: var(--radius-xxs);
+  border-radius: var(--cry-radius-xs);
   cursor: text;
   transition: background 120ms ease, border-color 120ms ease;
 
@@ -784,8 +379,7 @@
   z-index: 3;
   width: 13px;
   height: 13px;
-  padding: 0;
-  border-radius: var(--radius-round);
+  border-radius: var(--cry-radius-full);
   border: 1.5px solid var(--bdr-handle-rest);
   background: var(--curve-line-inner);
   cursor: ew-resize;
@@ -801,7 +395,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--cry-color-fg-brand);
     outline-offset: 2px;
   }
 }
@@ -809,162 +403,5 @@
 @media (prefers-reduced-motion: reduce) {
   .curve-handle {
     transition: none;
-  }
-}
-
-/* Picker sidebar */
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* Per-ramp easings, above the step settings. Same card shell as the picker. */
-.color-picker,
-.easing-controls {
-  border: 1px solid var(--bdr);
-  border-radius: 10px;
-  padding: 14px;
-}
-
-.color-picker-header,
-.card-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 10px;
-
-  h3 {
-    margin: 0;
-    font-size: 13px;
-  }
-}
-
-.easing-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* Label beside its control rather than above it — the sidebar is narrow, and
-   three stacked label/select pairs would eat the picker's room. */
-.control-row {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-
-  select {
-    flex: 1;
-    min-width: 0;
-  }
-}
-
-.color-preview {
-  height: var(--ctrl-height-xl);
-  border-radius: 8px;
-  border: 1px solid var(--bdr);
-  margin-bottom: 12px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  padding: 5px;
-  box-sizing: border-box;
-}
-
-.preview-warning {
-  font-size: 10px;
-  background: rgb(0 0 0 / 65%);
-  color: #fff;
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-
-.channel-slider {
-  display: block;
-  margin-bottom: 12px;
-}
-
-.channel-slider-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  opacity: 0.75;
-  margin-bottom: 5px;
-}
-
-.channel-slider-input {
-  width: 74px;
-  font: inherit;
-  font-size: 12px;
-  padding: 2px 6px;
-  border-radius: 5px;
-  border: 1px solid var(--bdr);
-  background: var(--bg-sec);
-  color: inherit;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.channel-slider-track {
-  position: relative;
-  touch-action: none;
-  cursor: ew-resize;
-
-  canvas {
-    display: block;
-    width: 100%;
-    border-radius: 6px;
-    border: 1px solid var(--bdr);
-    box-sizing: border-box;
-  }
-}
-
-.channel-slider-thumb {
-  position: absolute;
-  top: -2px;
-  bottom: -2px;
-  width: 4px;
-  margin-left: -2px;
-  border-radius: 3px;
-  background: var(--curve-line-inner);
-  border: 1px solid var(--curve-line-outer);
-  pointer-events: none;
-}
-
-.color-inputs {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-
-  label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12px;
-  }
-
-  span {
-    width: 30px;
-    opacity: 0.65;
-  }
-
-  input {
-    flex: 1;
-    font: inherit;
-    font-size: 12px;
-    padding: 4px 7px;
-    border-radius: 5px;
-    border: 1px solid var(--bdr);
-    background: var(--bg-sec);
-    color: inherit;
-    font-family: ui-monospace, monospace;
-  }
-
-  /* Text that isn't a color yet. Held rather than reverted, so the border is
-     the only cue that it hasn't been applied. */
-  input[aria-invalid='true'] {
-    border-color: oklch(0.65 0.19 25);
   }
 }

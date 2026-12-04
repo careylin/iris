@@ -1,21 +1,33 @@
 import { useState } from 'react'
+import {
+  Card,
+  ColorPicker,
+  PageLayout,
+  PageLayoutContent,
+  PageLayoutHeader,
+  PageLayoutPane,
+  Stack,
+} from '@careylin/crystals'
 import type { Channel, Easing, Ramp } from './color/ramp'
 import {
   addedRamp,
   applyEasing,
+  copyChannel,
   createRamp,
   isControlPoint,
+  pinStepColor,
   rawRamp,
   removeControlPoint,
   resolveRamp,
+  seededRamp,
   setControlPoint,
   setStepCount,
+  simplifyChannel,
 } from './color/ramp'
 import type { Gamut, Oklch } from './color/oklch'
 import { CurveEditor } from './components/CurveEditor'
 import { SwatchColumn } from './components/SwatchColumn'
-import { ColorPicker } from './components/ColorPicker'
-import { RampControls } from './components/RampControls'
+import { AppHeader } from './components/AppHeader'
 import { EasingControls } from './components/EasingControls'
 import { ExportDialog } from './components/ExportDialog'
 import './App.css'
@@ -45,6 +57,8 @@ function App() {
     index: 5,
   })
   const [exportOpen, setExportOpen] = useState(false)
+  /** While on, every ramp shares one lightness curve; see `toggleLightnessLink`. */
+  const [lightnessLinked, setLightnessLinked] = useState(false)
 
   // Step count is a global setting, so every ramp shares one scale.
   const stepCount = ramps[0].steps.length
@@ -59,11 +73,39 @@ function App() {
   const activeRaw = rawRamp(activeRamp)
   const activeColors = resolveRamp(activeRamp, gamut)
 
-  /** Apply a transform to one ramp, leaving the others untouched. */
+  /**
+   * Apply a transform to one ramp, leaving the others untouched — except that
+   * while lightness is linked, whatever the edited ramp's lightness ends up as is
+   * copied onto every other ramp. Syncing after *any* edit, rather than only
+   * lightness ones, is harmless: the ramps already agree on it, so the copy is a
+   * no-op unless lightness actually changed.
+   */
   const updateRamp = (rampId: string, transform: (ramp: Ramp) => Ramp) => {
-    setRamps((current) =>
-      current.map((ramp) => (ramp.id === rampId ? transform(ramp) : ramp)),
-    )
+    setRamps((current) => {
+      const next = current.map((ramp) => (ramp.id === rampId ? transform(ramp) : ramp))
+      if (!lightnessLinked) return next
+
+      const edited = next.find((ramp) => ramp.id === rampId)
+      if (!edited) return next
+      return next.map((ramp) => (ramp === edited ? ramp : copyChannel(ramp, edited, 'l')))
+    })
+  }
+
+  /**
+   * Linking pegs every ramp's lightness to the selected ramp's, so the others
+   * jump to match it; from then on an edit to any ramp's lightness moves them
+   * all. Unlinking just stops the syncing — each ramp keeps the lightness it has
+   * and can be shaped on its own again.
+   */
+  const toggleLightnessLink = () => {
+    if (!lightnessLinked) {
+      setRamps((current) => {
+        const source = current.find((ramp) => ramp.id === activeRamp.id)
+        if (!source) return current
+        return current.map((ramp) => (ramp === source ? ramp : copyChannel(ramp, source, 'l')))
+      })
+    }
+    setLightnessLinked(!lightnessLinked)
   }
 
   /**
@@ -94,15 +136,7 @@ function App() {
    * freezes the existing shape, exactly as dragging the curve does.
    */
   const setStepColor = (rampId: string, index: number, color: Oklch) => {
-    updateRamp(rampId, (current) => {
-      if (index === 0) return { ...current, from: { ...color } }
-      // Includes the last step: `setControlPoint` writes through to `to` and
-      // re-anchors a released tail, which a direct `to` assignment would skip.
-      return CHANNELS.reduce(
-        (next, channel) => setControlPoint(next, index, channel, color[channel]),
-        current,
-      )
-    })
+    updateRamp(rampId, (current) => pinStepColor(current, index, color))
   }
 
   /**
@@ -145,6 +179,20 @@ function App() {
   }
 
   /**
+   * Add a ramp built around a pasted color, with that color on the chosen step,
+   * and select the step so the picker opens on it. Shaped from the active ramp,
+   * like `addRamp`. While lightness is linked the color can't bring its own
+   * (see `seededRamp`), so the step keeps the shared curve's lightness.
+   */
+  const addRampFromColor = (color: Oklch, index: number) => {
+    const seeded = seededRamp(activeRamp, `Ramp ${ramps.length + 1}`, color, index, {
+      keepLightness: lightnessLinked,
+    })
+    setRamps((current) => [...current, seeded])
+    setSelected({ rampId: seeded.id, index })
+  }
+
+  /**
    * Delete a ramp, keeping at least one. If the selection pointed into the
    * deleted ramp it moves to a neighbour at the same step rather than clearing,
    * so the sidebar doesn't empty out from under a delete click.
@@ -176,6 +224,8 @@ function App() {
     )
 
     setRamps(normalized)
+    // An imported palette brings its own lightness, which needn't agree across ramps.
+    setLightnessLinked(false)
     setSelected({ rampId: normalized[0].id, index: 0 })
   }
 
@@ -186,76 +236,92 @@ function App() {
   const isAnchor = selected?.index === 0
 
   return (
-    <div className="app">
+    <PageLayout variant="app-shell" className="app-shell">
       {/* The title lives in the toolbar, so there's no separate header block. */}
-      <RampControls
-        stepCount={stepCount}
+      <PageLayoutHeader padded className="app-header">
+        <AppHeader
+          stepCount={stepCount}
+          stepNames={stepNames}
+          activeRamp={activeRamp}
+          lightnessLinked={lightnessLinked}
+          gamut={gamut}
+          onStepCountChange={changeStepCount}
+          onGamutChange={setGamut}
+          onAddRamp={addRamp}
+          onAddRampFromColor={addRampFromColor}
+          onOpenExport={() => setExportOpen(true)}
+        />
+      </PageLayoutHeader>
+
+      <ExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        ramps={ramps}
         gamut={gamut}
-        onStepCountChange={changeStepCount}
-        onGamutChange={setGamut}
-        onAddRamp={addRamp}
-        onOpenExport={() => setExportOpen(true)}
+        onImport={importPalette}
       />
 
-      {exportOpen && (
-        <ExportDialog
-          ramps={ramps}
-          gamut={gamut}
-          onClose={() => setExportOpen(false)}
-          onImport={importPalette}
-        />
-      )}
+      <PageLayoutContent className="app-content">
+        <div className="workspace">
+          <div className="ramp-columns">
+            {ramps.map((ramp) => (
+              <SwatchColumn
+                key={ramp.id}
+                name={ramp.name}
+                colors={resolveRamp(ramp, gamut)}
+                rawColors={rawRamp(ramp)}
+                stepNames={stepNames}
+                gamut={gamut}
+                selectedIndex={selected?.rampId === ramp.id ? selected.index : null}
+                isActive={ramp.id === activeRamp.id}
+                onSelect={(index) => setSelected({ rampId: ramp.id, index })}
+                onNameChange={(name) => updateRamp(ramp.id, (current) => ({ ...current, name }))}
+                // Withheld at one ramp: the set is never allowed to be empty.
+                onRemove={ramps.length > 1 ? () => removeRamp(ramp.id) : undefined}
+              />
+            ))}
+          </div>
 
-      <main className="workspace">
-        <div className="ramp-columns">
-          {ramps.map((ramp) => (
-            <SwatchColumn
-              key={ramp.id}
-              name={ramp.name}
-              colors={resolveRamp(ramp, gamut)}
-              rawColors={rawRamp(ramp)}
-              stepNames={stepNames}
-              gamut={gamut}
-              selectedIndex={selected?.rampId === ramp.id ? selected.index : null}
-              isActive={ramp.id === activeRamp.id}
-              onSelect={(index) => setSelected({ rampId: ramp.id, index })}
-              onNameChange={(name) => updateRamp(ramp.id, (current) => ({ ...current, name }))}
-              // Withheld at one ramp: the set is never allowed to be empty.
-              onRemove={ramps.length > 1 ? () => removeRamp(ramp.id) : undefined}
-            />
-          ))}
+          <div className="curves">
+            {CHANNELS.map((channel) => (
+              <CurveEditor
+                key={channel}
+                channel={channel}
+                values={activeRaw.map((color) => color[channel])}
+                colors={activeColors}
+                gamut={gamut}
+                stepNames={stepNames}
+                selectedIndex={selected?.rampId === activeRamp.id ? selected.index : null}
+                controlPoints={activeRaw.map((_, i) => isControlPoint(activeRamp, i, channel))}
+                onSelect={(index) => setSelected({ rampId: activeRamp.id, index })}
+                onChange={(index, value) => setOverride(activeRamp.id, index, channel, value)}
+                onRemovePoint={(index) =>
+                  updateRamp(activeRamp.id, (current) =>
+                    removeControlPoint(current, index, channel),
+                  )
+                }
+                // Promote an interpolated step back to a control point at its
+                // current value, so it can be dragged from where it already sits.
+                onAddPoint={(index) =>
+                  updateRamp(activeRamp.id, (current) =>
+                    setControlPoint(current, index, channel, rawRamp(current)[index][channel]),
+                  )
+                }
+                linked={channel === 'l' ? lightnessLinked : undefined}
+                onLinkToggle={channel === 'l' ? toggleLightnessLink : undefined}
+                onSimplify={() =>
+                  updateRamp(activeRamp.id, (current) => simplifyChannel(current, channel))
+                }
+              />
+            ))}
+          </div>
         </div>
+      </PageLayoutContent>
 
-        <div className="curves">
-          {CHANNELS.map((channel) => (
-            <CurveEditor
-              key={channel}
-              channel={channel}
-              values={activeRaw.map((color) => color[channel])}
-              colors={activeColors}
-              gamut={gamut}
-              stepNames={stepNames}
-              selectedIndex={selected?.rampId === activeRamp.id ? selected.index : null}
-              controlPoints={activeRaw.map((_, i) => isControlPoint(activeRamp, i, channel))}
-              onSelect={(index) => setSelected({ rampId: activeRamp.id, index })}
-              onChange={(index, value) => setOverride(activeRamp.id, index, channel, value)}
-              onRemovePoint={(index) =>
-                updateRamp(activeRamp.id, (current) =>
-                  removeControlPoint(current, index, channel),
-                )
-              }
-              // Promote an interpolated step back to a control point at its
-              // current value, so it can be dragged from where it already sits.
-              onAddPoint={(index) =>
-                updateRamp(activeRamp.id, (current) =>
-                  setControlPoint(current, index, channel, rawRamp(current)[index][channel]),
-                )
-              }
-            />
-          ))}
-        </div>
-
-        <aside className="sidebar">
+      <PageLayoutPane position="end" width="md" sticky padded>
+        {/* Vertical spacing lives on the Stack, not the pane: a sticky pane caps its
+            own height at the viewport, and padding on it would push past that. */}
+        <Stack gap={200} className="app-pane-body">
           <EasingControls
             ramp={activeRamp}
             onEasingChange={(channel, easing: Easing) =>
@@ -264,18 +330,22 @@ function App() {
           />
 
           {selected !== null && (
-            <ColorPicker
-              title={`${activeRamp.name} ${stepNames[selected.index]}`}
-              color={activeRaw[selected.index]}
-              gamut={gamut}
-              stepKey={`${selected.rampId}-${selected.index}`}
-              onChange={(color) => setStepColor(activeRamp.id, selected.index, color)}
-              onReset={isAnchor ? undefined : () => resetStep(activeRamp.id, selected.index)}
-            />
+            <Card>
+              <ColorPicker
+                title={`${activeRamp.name} ${stepNames[selected.index]}`}
+                color={activeRaw[selected.index]}
+                size='sm'
+                gamut={gamut}
+                editKey={`${selected.rampId}-${selected.index}`}
+                onChange={(color) => setStepColor(activeRamp.id, selected.index, color)}
+                onReset={isAnchor ? undefined : () => resetStep(activeRamp.id, selected.index)}
+                resetLabel="Reset to curve"
+              />
+            </Card>
           )}
-        </aside>
-      </main>
-    </div>
+        </Stack>
+      </PageLayoutPane>
+    </PageLayout>
   )
 }
 
