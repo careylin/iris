@@ -6,7 +6,7 @@ import babel from '@rolldown/plugin-babel'
 export default defineConfig({
   // Served from https://careylin.github.io/Iris-color/, so emitted asset URLs
   // need the repo name prefixed. Must keep the repo's exact casing.
-  base: '/Iris-color/',
+  base: '/iris/',
   plugins: [
     react(),
     babel({ presets: [reactCompilerPreset()] })

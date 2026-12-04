@@ -1,2 +1,3 @@
-# Iris-color
+# Iris
+
 oklch color pallete tool
