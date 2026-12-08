@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@careylin/crystals": "^1.0.6",
+    "@careylin/crystals": "^1.0.9",
     "@colordx/core": "^5.5.0",
     "@colordx/gpu": "^0.6.0",
     "lucide-react": "^1.85.0",
